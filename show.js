@@ -36,7 +36,7 @@ function rgb(h) { return [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3,
 /* ---------- the show, in screens of scroll ---------- */
 var T = {
   /* the gate comes first: shut and guarded, then the two of them turn, push it open, and you walk through into the crowd */
-  start: -2, end: 11.7, turn: [-1.62, -1.36], open: [-1.38, -.62], walk: -1.3,
+  start: -2, end: 11.7, turn: [-1.74, -1.36], open: [-1.36, -.6], walk: -1.3,
   z: [[0, 0], [4.5, 28.4], [5.0, 29], [6.2, 32.2, 1], [6.9, 32.6], [7.6, 34.4, 1]],
   zPhone: [[0, 0], [4.5, 27.6], [5.0, 28.2], [6.2, 31, 1], [6.9, 31.4], [7.6, 33, 1]],
   y: [[0, 2.7], [2.2, 2.8], [4.3, 3.35, 1], [6.2, 3.6, 1], [7.55, 3.6]],
@@ -47,7 +47,7 @@ var T = {
   dark: [10.36, 10.5], lights: [10.58, 10.72], crowd: [10.5, 10.52], guests: [8.02, 8.42]
 };
 /* the whole setup is one tent, a speaker on a stand each side and a bass box beside each stand (Thomas, 2026-12-28) */
-var PLACE = 8.9, RIG = 42.5, EDGE = 1.05, REAR = 1.3, BACKFOOT = .185; /* the tent's back feet sit .145 of its height above the front ones in the picture */
+var PLACE = 12, PLACE_LY = -.02, RIG = 42.5, EDGE = 1.05, REAR = 1.3, BACKFOOT = .185; /* the tent's back feet sit .145 of its height above the front ones in the picture */
 /* measured in the trimmed picture: the tent's front edge, where the name goes */
 var FIT = { valanceY: .735, valanceH: .062 };
 function gear() { return V.port ? { stageW: 5.7, stageH: 1.75, tent: 3.4, stand: 2.0, bass: 2.3, standH: 2.2, bassH: .72 } : { stageW: 7.8, stageH: 1.5, tent: 3.8, stand: 2.45, bass: 3.15, standH: 2.4, bassH: .86 }; }
@@ -76,7 +76,7 @@ function light(u, k) {
 var gl = null, P = {}, tex = {}, V = { w: 0, h: 0 }, quality = 1, phone = false, ready = false;
 var CROWD_V = '#version 300 es\nprecision highp float;' +
   'layout(location=0) in vec2 q;layout(location=1) in vec3 ip;layout(location=2) in vec4 iuv;layout(location=3) in vec4 ia;layout(location=4) in vec3 ib;' +
-  'uniform vec3 cam;uniform vec2 f;uniform vec2 look;uniform float beat,time,energy,rise,zoff,fall;' +
+  'uniform vec3 cam;uniform vec2 f;uniform vec2 look;uniform float beat,time,energy,rise,zoff,fall,span;' +
   'out vec2 uv;out float hgt,near,shade,sx,d;' +
   'void main(){vec3 p=ip;p.z+=zoff;vec2 o;float a=1.;' +
   'if(ia.w<.5||ia.w>1.5){float dd=p.z-cam.z;float part=smoothstep(4.2,.9,dd)*max(0.,1.-abs(p.x-cam.x)/1.1)*.95;p.x+=(p.x<cam.x?-1.:1.)*part;}' +
@@ -85,7 +85,7 @@ var CROWD_V = '#version 300 es\nprecision highp float;' +
   ' float lean=sin(3.14159*beat*.5+ia.z*6.283)*.05*energy;float up=q.y*q.y,arm=max(0.,q.y-.6);float g=ia.z*17.;float sway=(sin(3.14159*beat*.5+g)*.085+sin(3.14159*beat+g*1.7)*.035)*up+sin(3.14159*beat+g*2.3)*.34*arm*arm;o=vec2(q.x*ia.x*ib.z+lean*q.y*ia.y+sway*ia.y*energy*.6,q.y*ia.y*(1.-j)+arm*sin(3.14159*beat+g*.9)*.07*energy);a=rise;}' +
   'else{float t=time*ib.x+ia.z*9.;float y=mod(p.y-t*.9,fall);p.y=y;p.x+=sin(t*1.7+ia.z*20.)*.35;float r=t*2.2+ia.z*30.;float s=cos(t*3.1+ia.z*11.);' +
   ' vec2 k=vec2(q.x*ia.x*s,(q.y-.5)*ia.y);o=vec2(k.x*cos(r)-k.y*sin(r),k.x*sin(r)+k.y*cos(r));a=smoothstep(0.,.5,y)*smoothstep(fall,fall-.6,y)*rise;}' +
-  'd=p.z-cam.z;vec2 e=vec2(p.x+o.x-cam.x,p.y+o.y-cam.y)*f;gl_Position=vec4(e+look*d,0.,d);sx=e.x/max(d,.05);' +
+  'if(ia.w<.5||ia.w>1.5)a*=smoothstep(span+.02,span-.02,abs(ip.x));d=p.z-cam.z;vec2 e=vec2(p.x+o.x-cam.x,p.y+o.y-cam.y)*f;gl_Position=vec4(e+look*d,0.,d);sx=e.x/max(d,.05);' +
   'uv=ia.w>1.5?vec2(q.x*2.,q.y*2.-1.):vec2(mix(iuv.x,iuv.z,q.x+.5),mix(iuv.w,iuv.y,q.y));hgt=ia.w>1.5?-1.:ia.w<.5?q.y*ia.y:9.;shade=ib.y;near=smoothstep(.45,1.15,d)*a;}';
 var CROWD_F = '#version 300 es\nprecision highp float;in vec2 uv;in float hgt,near,shade,sx,d;out vec4 c;' +
   'uniform sampler2D tex;uniform vec3 cA,cB,fog;uniform float amb,tint,fogk;' +
@@ -107,6 +107,12 @@ var QUAD_F = '#version 300 es\nprecision highp float;in vec2 uv,lq;in float sx,d
   'float a=alpha;if(edge.x>0.)a*=smoothstep(0.,edge.x,lq.x)*smoothstep(0.,edge.x,1.-lq.x);if(edge.y>0.)a*=smoothstep(0.,edge.y,1.-lq.y);' +
   'c=vec4(r*a,t.a*a*(1.-add));}';
 
+/* a place: its photograph laid back over the ground and the walls it shows, so when the camera moves, the ground under
+   the crowd, the buildings and the gear all move together. Every point keeps its spot in the photograph from the first camera position. */
+var ROOM_V = '#version 300 es\nprecision highp float;layout(location=0) in vec3 p;uniform vec3 cam;uniform vec2 f,look;out vec3 w;' +
+  'void main(){w=p;float d=p.z-cam.z;gl_Position=vec4((p.xy-cam.xy)*f+look*d,0.,d);}';
+var ROOM_F = '#version 300 es\nprecision highp float;in vec3 w;out vec4 c;uniform sampler2D tex;uniform vec3 map;uniform vec2 size;uniform float amb,alpha;' +
+  'void main(){vec2 uv=vec2(w.x/w.z/size.x+.5,map.y-(w.y-map.x)/w.z/size.y);c=vec4(texture(tex,uv).rgb*amb,1.)*alpha;}';
 function program(vs, fs) {
   var p = gl.createProgram();
   [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(function (s) {
@@ -181,8 +187,11 @@ function buildCrowd() {
   partyRange = [f, rows.length]; ground2(1);
   /* the crowd at every place we set up: close in front, and packed down both sides of the gear */
   f = rows.length; before = []; var off = G.bass + .55;
-  for (z = 2.3; z < 3.9; z += .75) add2([row(z, -half, half, .92, true)]);
-  for (; z < PLACE + 3; z += .95) { add2([row(z, -half, -off, 1, true)]); add2([row(z + .02, off, half, 1, true)]); }
+  var last = V.port ? 11.4 : PLACE;
+  add2([row(5.8, -half, half, .92, true)]);
+  /* a gap in the middle behind the first row, so the DJ and his table show */
+  for (z = 6.7; z < 7.9; z += .9) { add2([row(z, -half, -1.5, .92, true)]); add2([row(z + .02, 1.5, half, .92, true)]); }
+  for (; z < last + 3; z += .95) { add2([row(z, -half, -off, 1, true)]); add2([row(z + .02, off, half, 1, true)]); }
   placeRange = [f, rows.length]; ground2(7);
   /* and where the stage, the tent legs, the speakers, the bass boxes and the DJ stand touch it */
   for (var k = -4; k <= 4; k++) feet.push([k * G.stageW / 8.6, -EDGE, 1.3]); ground2(2);
@@ -265,13 +274,13 @@ function flush() { list.sort(function (a, b) { return b[0] - a[0]; }); for (var 
 function crowd(rowList, zoff, rise, amb, k) {
   put(U.cam[2] + 59, function () {
     if (!tex.atlas) return; use(P.crowd); var u = P.crowd.u; gl.bindTexture(gl.TEXTURE_2D, tex.atlas.t);
-    gl.uniform1f(u.rise, rise); gl.uniform1f(u.zoff, zoff); crowdDraw(shade[k][0], shade[k][1]);
+    gl.uniform1f(u.rise, rise); gl.uniform1f(u.span, U.span); gl.uniform1f(u.zoff, zoff); crowdDraw(shade[k][0], shade[k][1]);
   });
   rowList.forEach(function (r) {
     var z = r.z + zoff, d = z - U.cam[2]; if (d < .3 || d > (U.cam[2] < 0 ? 40 : 34)) return;
     put(z, function () {
       if (!tex.atlas) return; use(P.crowd); var u = P.crowd.u; gl.bindTexture(gl.TEXTURE_2D, tex.atlas.t);
-      gl.uniform1f(u.beat, U.beat); gl.uniform1f(u.energy, U.energy); gl.uniform1f(u.rise, rise); gl.uniform1f(u.zoff, zoff); gl.uniform1f(u.fall, 8);
+      gl.uniform1f(u.beat, U.beat); gl.uniform1f(u.energy, U.energy); gl.uniform1f(u.rise, rise); gl.uniform1f(u.span, U.span); gl.uniform1f(u.zoff, zoff); gl.uniform1f(u.fall, 8);
       gl.uniform1f(u.amb, amb * (1 + U.pulse * .25)); gl.uniform1f(u.tint, U.day ? .34 : U.party ? .66 : .74); gl.uniform3fv(u.fog, U.fog); gl.uniform1f(u.fogk, U.fogk); crowdDraw(r.a, r.n);
     });
   });
@@ -280,7 +289,7 @@ function confetti(zoff, amount) {
   if (amount <= 0) return;
   put(zoff + 5, function () {
     if (!tex.atlas) return; use(P.crowd); var u = P.crowd.u; gl.bindTexture(gl.TEXTURE_2D, tex.atlas.t);
-    gl.uniform1f(u.beat, U.beat); gl.uniform1f(u.energy, 1); gl.uniform1f(u.rise, amount); gl.uniform1f(u.zoff, zoff); gl.uniform1f(u.fall, 8);
+    gl.uniform1f(u.beat, U.beat); gl.uniform1f(u.energy, 1); gl.uniform1f(u.span, 99); gl.uniform1f(u.rise, amount); gl.uniform1f(u.zoff, zoff); gl.uniform1f(u.fall, 8);
     gl.uniform1f(u.amb, 1.5); gl.uniform1f(u.tint, .45); gl.uniform3fv(u.fog, U.fog); gl.uniform1f(u.fogk, 0); crowdDraw(confRange[0], confRange[1]);
   });
 }
@@ -289,6 +298,29 @@ function sky(key, alpha, amb, zoom, far) {
   var D = 80, need = 2 * D / V.fx, hz = ART.bg[key] ? ART.bg[key].hz : .5;
   var tall = 2 * D / V.fy * Math.max((1 - U.ly) / 2 / hz, (1 + U.ly) / 2 / (1 - hz)) * 1.03, h = Math.max(tall, need / t.a) * zoom;
   put(U.cam[2] + D + (far || 0), function () { quad({ key: key, x: U.cam[0] * .6, y: U.cam[1], z: U.cam[2] + D, w: h * t.a, h: h, ay: 1 - hz, amb: amb, alpha: alpha }); });
+}
+var rooms = {}, NX = 72, NY = 56;
+function room(key) {
+  var g = ART.bg[key], t = tex[key], id = [V.w, V.h, V.port].join(); if (!g.cam || !t) return null; if (rooms[key] && rooms[key].id === id) return rooms[key];
+  /* how big the photograph is, in tangents, from the first camera position */
+  var hz = g.hz, fy = V.fy0, fx = V.fx0, ly = PLACE_LY, tall = 2 / fy * Math.max((1 - ly) / 2 / hz, (1 + ly) / 2 / (1 - hz)) * 1.05, h = Math.max(tall, 2.1 / fx / t.a), w = h * t.a, crop = phone && g.am ? t.a / g.a : 1, v = [], ix = [];
+  function wall(x) { x = .5 + (x - .5) * crop; var b = g.base, i = 1; while (i < b.length - 1 && x > b[i][0]) i++; return lerp(b[i - 1][1], b[i][1], clamp((x - b[i - 1][0]) / (b[i][0] - b[i - 1][0]), 0, 1)); }
+  for (var j = 0; j <= NY; j++) for (var i = 0; i <= NX; i++) {
+    var x = i / NX, y = j / NY, tx = (x - .5) * w, ty = (hz - y) * h, z = Math.min(70, g.cam / Math.max(1e-4, Math.max(wall(x), y - hz) * h)); v.push(tx * z, g.cam + ty * z, z);
+    if (i < NX && j < NY) { var a = j * (NX + 1) + i; ix.push(a, a + 1, a + NX + 1, a + 1, a + NX + 2, a + NX + 1); }
+  }
+  var r = rooms[key] || { vao: gl.createVertexArray(), vb: gl.createBuffer(), ib: gl.createBuffer() }; r.id = id; r.n = ix.length; r.size = [w, h];
+  gl.bindVertexArray(r.vao); gl.bindBuffer(gl.ARRAY_BUFFER, r.vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, r.ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), gl.STATIC_DRAW); gl.bindVertexArray(null);
+  return rooms[key] = r;
+}
+/* moved: metres the camera has gone forward since the first position */
+function place(key, alpha, amb, moved, order) {
+  if (alpha <= 0) return; put(U.cam[2] + 80 + order, function () {
+    var r = room(key); if (!r) return; var u = P.room.u, g = ART.bg[key]; on = null; gl.useProgram(P.room.p); gl.bindVertexArray(r.vao); gl.bindTexture(gl.TEXTURE_2D, tex[key].t);
+    gl.uniform3f(u.cam, U.cam[0], U.cam[1], moved); gl.uniform2f(u.f, V.fx, V.fy); gl.uniform2f(u.look, U.lx, U.ly); gl.uniform3f(u.map, g.cam, g.hz, 0); gl.uniform2f(u.size, r.size[0], r.size[1]);
+    gl.uniform1f(u.amb, amb); gl.uniform1f(u.alpha, alpha); gl.drawElements(gl.TRIANGLES, r.n, gl.UNSIGNED_SHORT, 0); gl.bindVertexArray(null);
+  });
 }
 function ground(z0, amb) {
   if (!tex.floor) return; var L = 34, W = 44, s = 3, a = Math.floor((U.cam[2] - 1) / (2 * s)) * 2 * s;
@@ -299,7 +331,7 @@ function rig(z, g, lit, unlit, open) {
   var A = ART.cut, G = gear(), amb = lerp(unlit, 1.25, lit), near = function (zz) { return step(.9, 3.4, zz - U.cam[2]); };
   put(U.cam[2] + 59, function () {
     if (!tex.atlas) return; use(P.crowd); var u = P.crowd.u; gl.bindTexture(gl.TEXTURE_2D, tex.atlas.t);
-    gl.uniform1f(u.zoff, z); ['stage', 'tent', 'stand', 'bass', 'dj'].forEach(function (k, i) { var a = step(.5, 1, g[k]) * (k === 'tent' ? open : 1) * (i && g.stage > 0 ? 0 : 1); if (a > 0) { gl.uniform1f(u.rise, a); crowdDraw(shade[2 + i][0], shade[2 + i][1]); } });
+    gl.uniform1f(u.span, 99); gl.uniform1f(u.zoff, z); ['stage', 'tent', 'stand', 'bass', 'dj'].forEach(function (k, i) { var a = step(.5, 1, g[k]) * (k === 'tent' ? open : 1) * (i && g.stage > 0 ? 0 : 1); if (a > 0) { gl.uniform1f(u.rise, a); crowdDraw(shade[2 + i][0], shade[2 + i][1]); } });
   });
   /* the low stage: its front, and its floor drawn exactly as deep as this camera height would show it */
   var up = G.stageH * g.stage, zf = z - EDGE, df = zf - U.cam[2], dz = z - U.cam[2], high = Math.max(.2, U.cam[1] - up), foot = G.tent / A.tent.a * BACKFOOT, db = Math.max(dz + REAR, dz * high / Math.max(.12, high - foot));
@@ -333,12 +365,24 @@ function throwCans(z, amt) {
   });
 }
 /* ---------- the gate ---------- */
-var GATE = { z: -2.5, h: 5.2, man: 4.85 };
+var GATE = { z: -2.5, h: 5.2, man: 4.5 };
 function gateGap() { return Math.max(8.7 * V.fy / 2, (V.port ? 7.9 : 11) * V.fx / 2); }
 /* from standing in front of the shut gate to the back row, arriving at the pace the walk goes on with */
 function approach(u) {
   var a = GATE.z - gateGap(), t = clamp((u - T.walk) / -T.walk, 0, 1), v = -T.walk * (V.port ? T.zPhone : T.z)[1][1] / 4.5;
   return a - .25 * (1 - step(T.start, T.walk, u)) + (0 - a) * (3 * t * t - 2 * t * t * t) + v * (t * t * t - t * t);
+}
+/* the scroll picks the picture, a short clock finishes the change: nobody can stop the scroll halfway and see two of him */
+var pose = {}, busy = false;
+function posed(m, want) {
+  var p = pose[m] || (pose[m] = { now: want, was: want, t: -1e9 }), n = performance.now();
+  if (want !== p.now) { p.was = p.now; p.now = want; p.t = n; }
+  p.k = clamp((n - p.t) / 110, 0, 1); if (p.k < 1) busy = true; return p;
+}
+/* which of his six pictures this is: 0 on guard, 1 and 2 turning, 3 hands on the door, 4 shoving, 5 door wide open */
+function moment(t, o) {
+  var k = [[0, 0], [.22, 0], [.3, 1], [.5, 1], [.58, 2], [.78, 2], [.88, 3]], q = [[0, 3], [.06, 3], [.14, 4], [.62, 4], [.72, 5]];
+  return o > 0 ? keys(q, o) : keys(k, t);
 }
 function gate(u) {
   var C = ART.cut; if (!tex.wall || !tex.doorl || !tex.doorr || GATE.z < U.cam[2] - 3) return;
@@ -357,15 +401,20 @@ function gate(u) {
       /* the name runs across both doors and parts in the middle */
       var full = hw * 2 * (V.port ? .7 : .92), half = full / 2, k = hw / half; quad({ key: 'gsign', x: hx, y: y0 + GATE.h * .505, z: z + .005, w: half, h: full / tex.gsign.a, ax: d < 0 ? 1 - k : k, ay: .5, yaw: -d * th, box: d < 0 ? [0, 0, .5, 1] : [.5, 0, 1, 1], amb: 1.35, mode: 3 });
     });
-    /* he stands guard beside the door, turns, and walks the door open */
-    var guard = d < 0 ? 'guard1' : 'guard2', push = d < 0 ? 'push1' : 'push2', rest = V.port ? 2.98 : 3.55, reach = hw - 1.95 * Math.cos(th) - .5 * Math.sin(th), tall = ART.tall || {}, turned = t > .5;
-    var px = d * lerp(rest, reach, t), pz = z - .75 + t * o * (1.95 * Math.sin(th) + .25), yaw = turned ? -d * (lerp(-1.5, 0, (t - .5) * 2) + th * .3) : -d * lerp(0, 1.5, t * 2), k2 = turned ? push : guard; if (!tex[k2]) return;
-    var h = GATE.man * tall[k2] / tall.guard1, step2 = Math.abs(Math.sin(u * 26)) * .05 * (t > 0 && t < 1 || o > 0 && o < 1 ? 1 : 0), nearBy = step(.35, 1.3, pz - U.cam[2]);
-    if (nearBy <= 0) return;
-    put(z + 8, function () { quad({ t: soft(), flat: true, x: px, y: .01, z: pz - .45, w: 2.5, h: 1.1, alpha: .8 * nearBy }); });
-    put(pz, function () { quad({ key: k2, x: px, y: step2, z: pz, w: h * C[k2].a, h: h * (1 + Math.sin(U.time * 1.5 + d) * .003), yaw: yaw, amb: 1.25, tint: lerp(.1, .3, o), alpha: nearBy }); });
+    /* he stands guard, turns round, sets his hands on the steel and walks it open. Every moment is its own picture, always
+       facing the camera squarely, and from the push on his palms are pinned to one spot on the door: the door moves with him. */
+    var m = d < 0 ? 1 : 2, tall = ART.tall, grip = Math.min(hw * .66, .72 / Math.max(.05, Math.cos(th))), hold = hx - d * grip * Math.cos(th), deep = z + grip * Math.sin(th) - .06;
+    var rest = V.port ? 2.72 : 3.55, stand = 1.42, shots = ['guard' + m, 'push' + m + 1, 'push' + m + 2, 'push' + m + 3, 'push' + m + 4, 'push' + m + 5], at = posed(m, Math.round(moment(t, o)));
+    shots.forEach(function (s, i) {
+      /* the next picture comes in on top before the last one leaves, so he never thins out in between */
+      var a = i === at.now ? clamp(at.k * 2, 0, 1) : i === at.was ? clamp(2 - at.k * 2, 0, 1) : 0, key = s; if (a <= 0 || !tex[key]) return;
+      var h = GATE.man * tall[key] / tall.guard1, w = h * C[key].a, push = i > 3, walk = t * (1 - o), px = push ? hold : d * lerp(rest, stand, t), pz = push ? deep : lerp(z - .75, z - .3, t) + (i === 3 ? grip * Math.sin(th) : 0);
+      var close = step(.35, 1.3, pz - U.cam[2]), bob = Math.abs(Math.sin(u * 24)) * .035 * (walk > .02 && walk < .98 || o > .02 && o < .98 ? 1 : 0); if (close <= 0) return;
+      put(z + 8 - i * .001, function () { quad({ t: soft(), flat: true, x: push ? px - d * w * .5 : px, y: .01, z: pz - .4, w: w * 1.15, h: 1.1, alpha: .75 * close * a }); });
+      put(pz - (i === at.now ? .002 : 0), function () { quad({ key: key, x: px, y: bob, z: pz, w: w, h: h * (1 + Math.sin(U.time * 1.5 + d) * .003), ax: push ? (d < 0 ? 0 : 1) : .5, amb: 1.25, tint: lerp(.1, .3, o), alpha: a * close }); });
+    });
   });
-  haze(z + 1.4, -.2, .5 * o * step(-.1, -.5, u), 4.4);
+  haze(z + 2.3, -.2, .5 * o * step(-.1, -.5, u), 4.4);
 }
 /* a soft contact shadow, so nobody floats */
 function soft() {
@@ -404,7 +453,7 @@ function frame(u) {
   /* a little wider wherever there is a crowd, so the higher camera still sees everybody down to their shoes */
   var wide = V.port ? .94 : .87; wide = second ? lerp(1, V.port ? .95 : .9, step(10.5, 11.3, u)) : lerp(wide, 1, step(5, 6.2, u)); V.fy = V.fy0 * wide; V.fx = V.fx0 * wide;
   if (!second && u < 0) z = approach(u);
-  U.lx = 0; on = null; U.energy = 1; U.party = second; U.day = false;
+  U.lx = 0; U.span = 99; on = null; U.energy = 1; U.party = second; U.day = false;
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(.012, .012, .02, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   if (!second) {
@@ -423,23 +472,26 @@ function frame(u) {
       else if (w.id === 'dj') own(w, u);
     });
   } else {
-    var dark = step(T.dark[0], T.dark[1], u), lit = step(T.lights[0], T.lights[1], u), show2 = u > (T.dark[1] + T.lights[0]) / 2,
+    var moved = (V.port ? 1.7 : 2.2) * step(7.5, 10.5, u), dark = step(T.dark[0], T.dark[1], u), lit = step(T.lights[0], T.lights[1], u), show2 = u > (T.dark[1] + T.lights[0]) / 2,
       /* the camera steps back in the dark to let the crowd in */
-      dist = show2 ? (V.port ? lerp(14, 13.2, step(10.5, 11.5, u)) : lerp(14.2, 13.4, step(10.5, 11.5, u))) : V.port ? lerp(10.6, 9.6, step(7.5, 10.4, u)) : lerp(9.7, PLACE, step(7.5, 10.4, u));
-    var lift = step(10.5, 11.3, u); U.ly = lerp(V.port ? -.02 : -.02, V.port ? 0 : .1, lift); U.cam = [wobble[0] * .25, lerp(3.25 - .2 * step(8.8, 8.92, u) * step(9.6, 9.46, u), 3.8, lift) + wobble[1] * .05, 0]; U.amb = lerp(1, 1.35, lit); U.fogk = .02 * lit;
+      dist = show2 ? (V.port ? lerp(14, 13.2, step(10.5, 11.5, u)) : lerp(14.2, 13.4, step(10.5, 11.5, u))) : (V.port ? 11.4 : PLACE) - moved;
+    var lift = step(10.5, 11.3, u); U.ly = lerp(V.port ? -.02 : -.02, V.port ? 0 : .1, lift); U.cam = [wobble[0] * .25, lerp(3.25, 3.8, lift) + wobble[1] * .05, 0]; U.amb = lerp(1, 1.35, lit); U.fogk = .02 * lit;
     var g = {}; ['stage', 'tent', 'stand', 'bass', 'dj'].forEach(function (k) { g[k] = clamp((u - T[k][0]) / (T[k][1] - T[k][0]), 0, 1); });
+    var high = 3.25, span = 99;
     for (var i = 0; i < T.places.length; i++) {
       var pl = T.places[i], s = i ? step(pl[1], pl[1] + .14, u) : 1, nx = T.places[i + 1]; if (s <= 0 || (nx && u > nx[1] + .16)) continue;
-      sky(pl[0], s, pl[0] === 'night' ? lerp(.35, 1, lit) : 1 - dark * .8, 1 + (u - pl[1]) * .035, -i * .01);
+      if (pl[0] === 'night') sky('night', s, lerp(.35, 1, lit), 1 + (u - pl[1]) * .035, -i * .01);
+      else { place(pl[0], s, 1 - dark * .8, moved, -i * .01); var bg = ART.bg[pl[0]]; high = i ? lerp(high, bg.cam, s) : bg.cam; span = i ? lerp(span, bg.span, s) : bg.span; }
     }
     if (dark > 0) ground(0, lerp(.1, .8, lit) * dark);
     /* nobody puts a tent up indoors: it folds away for the barn */
+    if (!show2) U.cam[1] = high + wobble[1] * .05;
     var barn = T.places[2][1], park = T.places[3][1];
     rig(dist, g, lit, lerp(.92, .05, dark), 1 - step(barn, barn + .14, u) * step(park + .14, park, u));
     var gs = show2 ? 0 : step(T.guests[0], T.guests[1], u);
     if (gs > 0) {
       var day = [[.5, .55, .85], [1, .66, .4], [1, .68, .36], [.95, .86, .6]], pi = u < T.places[1][1] ? 0 : u < barn ? 1 : u < park ? 2 : 3, t2 = pi ? step(T.places[pi][1], T.places[pi][1] + .14, u) : 1, was = day[Math.max(0, pi - 1)], is = day[pi], tone = is.map(function (v, i) { return lerp(was[i], v, t2); });
-      U.day = true; U.cA = tone; U.cB = tone; crowd(rows.slice(placeRange[0], placeRange[1]), (gs - 1) * 12.5, 1, lerp(.86, .05, dark), 7);
+      U.day = true; U.span = span; U.cA = tone; U.cB = tone; crowd(rows.slice(placeRange[0], placeRange[1]), (gs - 1) * 12.5 - moved, 1, lerp(.86, .05, dark), 7);
     }
     var cr = step(T.crowd[0], T.crowd[1], u);
     if (cr > 0) { crowd(rows.slice(partyRange[0], partyRange[1]), 0, cr, lerp(.06, 1.25, lit), 1); confetti(0, lit); haze(dist + 1.6, .9, .75 * lit, 6); }
@@ -478,7 +530,7 @@ function tick(now) {
   var y = window.scrollY, moved = y !== lastScroll; lastScroll = y;
   if (!paused) { beatClock += dt; wobble[0] += (aim[0] - wobble[0]) * Math.min(1, dt * 5); wobble[1] += (aim[1] - wobble[1]) * Math.min(1, dt * 5); }
   if (onScreen && ready && (moved || dirty || !paused) && !(window.visualViewport && visualViewport.scale > 1.01)) {
-    var u = scrollU(); U.time = beatClock; U.beat = beatClock * 2.1; frame(u); if (moved || dirty) captions(u); dirty = false;
+    var u = scrollU(); U.time = beatClock; U.beat = beatClock * 2.1; busy = false; frame(u); if (moved || dirty) captions(u); dirty = busy;
     /* a slow phone gets a slightly softer picture, never a stuttering one */
     if (gap < 200) { slow = slow * .92 + gap * .08; if (++count > 50 && slow > 23 && quality > .55) { quality *= .82; count = 0; slow = 16; size(true); } }
   }
@@ -495,7 +547,7 @@ function begin() {
   phone = Math.min(screen.width, screen.height) < 700 || window.innerWidth < 700;
   gl = cv.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
   if (!gl || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096) { gl = null; return false; }
-  try { P.crowd = program(CROWD_V, CROWD_F); P.quad = program(QUAD_V, QUAD_F); } catch (e) { console.error(e); gl = null; return false; }
+  try { P.crowd = program(CROWD_V, CROWD_F); P.quad = program(QUAD_V, QUAD_F); P.room = program(ROOM_V, ROOM_F); } catch (e) { console.error(e); gl = null; return false; }
   var qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-.5, 0, .5, 0, -.5, 1, .5, 1]), gl.STATIC_DRAW);
   quadVAO = gl.createVertexArray(); gl.bindVertexArray(quadVAO); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   var bend = []; for (var bi = 0; bi < 9; bi++) bend.push(-.5, bi / 8, .5, bi / 8);
@@ -507,7 +559,7 @@ function begin() {
   var fonts = document.fonts && document.fonts.load ? Promise.all(WORDS.map(function (w) { return document.fonts.load((w.font === 'Syncopate' ? '700 ' : '') + '80px "' + w.font + '"', 'We'); })) : Promise.resolve();
   var C = ART.cut, G = ART.bg;
   /* first what the opening needs, then the stage, then the places */
-  Promise.all([fonts, picture('atlas', ART.atlas), picture('night', G.night)].concat(['wall', 'doorl', 'doorr', 'guard1', 'guard2', 'push1', 'push2'].map(function (k) { return picture(k, C[k]); }))).then(function (r) {
+  Promise.all([fonts, picture('atlas', ART.atlas), picture('night', G.night)].concat(['wall', 'doorl', 'doorr', 'guard1', 'guard2'].concat([1, 2, 3, 4, 5].map(function (i) { return 'push1' + i; }), [1, 2, 3, 4, 5].map(function (i) { return 'push2' + i; })).map(function (k) { return picture(k, C[k]); }))).then(function (r) {
     if (!gl) return; if (!r[1]) { broken = true; choose(); return; }
     setType(); soft(); ready = true; dirty = true; root.classList.add('live');
     return Promise.all(['top', 'face', 'tent', 'dj', 'stand', 'bass', 'haze'].map(function (k) { return picture(k, C[k]); }).concat(picture('floor', C.floor, { repeat: true })));

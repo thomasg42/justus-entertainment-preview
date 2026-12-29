@@ -35,7 +35,8 @@ function rgb(h) { return [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3,
 
 /* ---------- the show, in screens of scroll ---------- */
 var T = {
-  end: 11.7,
+  /* the gate comes first: shut and guarded, then the two of them turn, push it open, and you walk through into the crowd */
+  start: -2, end: 11.7, turn: [-1.62, -1.36], open: [-1.38, -.62], walk: -1.3,
   z: [[0, 0], [4.5, 28.4], [5.0, 29], [6.2, 32.2, 1], [6.9, 32.6], [7.6, 34.4, 1]],
   zPhone: [[0, 0], [4.5, 27.6], [5.0, 28.2], [6.2, 31, 1], [6.9, 31.4], [7.6, 33, 1]],
   y: [[0, 2.7], [2.2, 2.8], [4.3, 3.35, 1], [6.2, 3.6, 1], [7.55, 3.6]],
@@ -225,7 +226,16 @@ function setSign() {
   if (tex.sign) gl.deleteTexture(tex.sign.t);
   tex.sign = { t: upload(c), a: c.width / c.height };
 }
-function setType() { WORDS.forEach(setWord); setSign(); }
+/* the same name on the gate, ten letters to a door, so the doors part between two letters and never through one */
+function setGateSign() {
+  var S = 150, half = ['JUSTUS ENT', 'ERTAINMENT'], c = document.createElement('canvas'), x = c.getContext('2d'), f = S + 'px "Anton"', wide = 0;
+  x.font = f; half.forEach(function (t) { wide = Math.max(wide, x.measureText(t).width); });
+  c.width = Math.ceil(wide + 14) * 2; c.height = 200; x = c.getContext('2d'); x.font = f; x.textBaseline = 'middle'; x.fillStyle = '#eef1f6';
+  x.textAlign = 'right'; x.fillText(half[0], c.width / 2 - 4, 106); x.textAlign = 'left'; x.fillText(half[1], c.width / 2 + 4, 106);
+  if (tex.gsign) gl.deleteTexture(tex.gsign.t);
+  tex.gsign = { t: upload(c), a: c.width / c.height };
+}
+function setType() { WORDS.forEach(setWord); setSign(); setGateSign(); }
 
 /* ---------- drawing ---------- */
 var U = {}, list = [];
@@ -258,7 +268,7 @@ function crowd(rowList, zoff, rise, amb, k) {
     gl.uniform1f(u.rise, rise); gl.uniform1f(u.zoff, zoff); crowdDraw(shade[k][0], shade[k][1]);
   });
   rowList.forEach(function (r) {
-    var z = r.z + zoff, d = z - U.cam[2]; if (d < .3 || d > 34) return;
+    var z = r.z + zoff, d = z - U.cam[2]; if (d < .3 || d > (U.cam[2] < 0 ? 40 : 34)) return;
     put(z, function () {
       if (!tex.atlas) return; use(P.crowd); var u = P.crowd.u; gl.bindTexture(gl.TEXTURE_2D, tex.atlas.t);
       gl.uniform1f(u.beat, U.beat); gl.uniform1f(u.energy, U.energy); gl.uniform1f(u.rise, rise); gl.uniform1f(u.zoff, zoff); gl.uniform1f(u.fall, 8);
@@ -322,6 +332,47 @@ function throwCans(z, amt) {
     put(c.z, function () { quad({ t: tex.atlas.t, x: c.x + c.v * q, y: y, z: c.z, w: pc[1], h: pc[2], ay: .5, roll: q * 9 + i, box: b, amb: U.amb * 1.3, tint: .55, alpha: amt * step(0, .08, q) * step(1, .9, q) }); });
   });
 }
+/* ---------- the gate ---------- */
+var GATE = { z: -2.5, h: 5.2, man: 4.85 };
+function gateGap() { return Math.max(8.7 * V.fy / 2, (V.port ? 7.9 : 11) * V.fx / 2); }
+/* from standing in front of the shut gate to the back row, arriving at the pace the walk goes on with */
+function approach(u) {
+  var a = GATE.z - gateGap(), t = clamp((u - T.walk) / -T.walk, 0, 1), v = -T.walk * (V.port ? T.zPhone : T.z)[1][1] / 4.5;
+  return a - .25 * (1 - step(T.start, T.walk, u)) + (0 - a) * (3 * t * t - 2 * t * t * t) + v * (t * t * t - t * t);
+}
+function gate(u) {
+  var C = ART.cut; if (!tex.wall || !tex.doorl || !tex.doorr || GATE.z < U.cam[2] - 3) return;
+  var s = GATE.h / .655, W = s * 16 / 9, z = GATE.z, hw = GATE.h * C.doorl.a, o = step(T.open[0], T.open[1], u), th = 1.48 * o, amb = 1.5, t = step(T.turn[0], T.turn[1], u), y0 = .1;
+  var show1 = function (key, box, x, w, h, y) { quad({ key: key, x: x, y: y, z: z, w: w, h: h, box: box, amb: amb, tint: .16 }); };
+  put(z, function () {
+    show1('wall', null, 0, W, s * .8, -.06);
+    /* more of the same fence for very wide screens */
+    if (1 / V.fx * (z - U.cam[2]) > W / 2 - .3) [-1, 1].forEach(function (d) { show1('wall', d < 0 ? [.2, 0, 0, 1] : [1, 0, .8, 1], d * W * .6, W * .2, s * .8, -.06); show1('wall', d < 0 ? [0, 0, .2, 1] : [.8, 0, 1, 1], d * W * .8, W * .2, s * .8, -.06); });
+  });
+  [-1, 1].forEach(function (d) {
+    var key = d < 0 ? 'doorl' : 'doorr', hx = d * (hw + .02), far = z + hw * Math.sin(th);
+    put(far + .02, function () {
+      var q = { key: key, x: hx, y: y0, z: z + .02, w: hw, h: GATE.h, ax: d < 0 ? 0 : 1, yaw: -d * th, amb: amb * lerp(1, 1.5, o), tint: lerp(.16, .5, o) }; quad(q);
+      if (!tex.gsign) return;
+      /* the name runs across both doors and parts in the middle */
+      var full = hw * 2 * (V.port ? .7 : .92), half = full / 2, k = hw / half; quad({ key: 'gsign', x: hx, y: y0 + GATE.h * .505, z: z + .005, w: half, h: full / tex.gsign.a, ax: d < 0 ? 1 - k : k, ay: .5, yaw: -d * th, box: d < 0 ? [0, 0, .5, 1] : [.5, 0, 1, 1], amb: 1.35, mode: 3 });
+    });
+    /* he stands guard beside the door, turns, and walks the door open */
+    var guard = d < 0 ? 'guard1' : 'guard2', push = d < 0 ? 'push1' : 'push2', rest = V.port ? 2.98 : 3.55, reach = hw - 1.95 * Math.cos(th) - .5 * Math.sin(th), tall = ART.tall || {}, turned = t > .5;
+    var px = d * lerp(rest, reach, t), pz = z - .75 + t * o * (1.95 * Math.sin(th) + .25), yaw = turned ? -d * (lerp(-1.5, 0, (t - .5) * 2) + th * .3) : -d * lerp(0, 1.5, t * 2), k2 = turned ? push : guard; if (!tex[k2]) return;
+    var h = GATE.man * tall[k2] / tall.guard1, step2 = Math.abs(Math.sin(u * 26)) * .05 * (t > 0 && t < 1 || o > 0 && o < 1 ? 1 : 0), nearBy = step(.35, 1.3, pz - U.cam[2]);
+    if (nearBy <= 0) return;
+    put(z + 8, function () { quad({ t: soft(), flat: true, x: px, y: .01, z: pz - .45, w: 2.5, h: 1.1, alpha: .8 * nearBy }); });
+    put(pz, function () { quad({ key: k2, x: px, y: step2, z: pz, w: h * C[k2].a, h: h * (1 + Math.sin(U.time * 1.5 + d) * .003), yaw: yaw, amb: 1.25, tint: lerp(.1, .3, o), alpha: nearBy }); });
+  });
+  haze(z + 1.4, -.2, .5 * o * step(-.1, -.5, u), 4.4);
+}
+/* a soft contact shadow, so nobody floats */
+function soft() {
+  if (tex.soft) return tex.soft.t; var n = 64, c = document.createElement('canvas'), x, d; c.width = c.height = n; x = c.getContext('2d'); d = x.createImageData(n, n);
+  for (var i = 0; i < n * n; i++) d.data[i * 4 + 3] = 255 * Math.pow(Math.max(0, 1 - Math.hypot(i % n - 31.5, Math.floor(i / n) - 31.5) / 31.5), 1.3);
+  x.putImageData(d, 0, 0); tex.soft = { t: upload(c), a: 1 }; return tex.soft.t;
+}
 /* a word: glow, then its sides back to front, then the silver face */
 function word(w, x, y, z, width, a, yaw) {
   if (a <= .01 || !w.tex || JU.bare) return; var h = width / w.asp, N = phone ? 8 : 12, deep = width * .055, c = rgb(w.c), s = 1 + U.pulse * .018;
@@ -345,13 +396,14 @@ function under(w, k, d) {
 
 /* ---------- one frame ---------- */
 var beatClock = 0, lastT = 0, paused = false, dirty = true, lastScroll = -1, onScreen = true, wobble = [0, 0], aim = [0, 0];
-function scrollU() { var r = show.getBoundingClientRect(), span = show.offsetHeight - V.h; return clamp(-r.top / Math.max(1, span), 0, 1) * T.end; }
+function scrollU() { var r = show.getBoundingClientRect(), span = show.offsetHeight - V.h; return lerp(T.start, T.end, clamp(-r.top / Math.max(1, span), 0, 1)); }
 function frame(u) {
   var second = u >= T.world2, z = second ? 0 : keys(V.port ? T.zPhone : T.z, u), y = keys(T.y, u), A = light(u, 1), B = light(u, 2);
   var b = U.beat; U.kick = Math.pow(1 - (b - Math.floor(b)), 3); var half = b / 2; U.pulse = Math.pow(Math.max(0, 1 - (half - Math.floor(half)) * 2), 2);
   U.cA = A; U.cB = B; U.fog = [(A[0] + B[0]) * .13, (A[1] + B[1]) * .11, (A[2] + B[2]) * .15];
   /* a little wider wherever there is a crowd, so the higher camera still sees everybody down to their shoes */
   var wide = V.port ? .94 : .87; wide = second ? lerp(1, V.port ? .95 : .9, step(10.5, 11.3, u)) : lerp(wide, 1, step(5, 6.2, u)); V.fy = V.fy0 * wide; V.fx = V.fx0 * wide;
+  if (!second && u < 0) z = approach(u);
   U.lx = 0; on = null; U.energy = 1; U.party = second; U.day = false;
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(.012, .012, .02, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -359,12 +411,12 @@ function frame(u) {
     var bright = step(0, 36, z);
     U.ly = lerp(V.port ? -.04 : .04, V.port ? 0 : .06, step(3, 6.2, u)); U.cam = [wobble[0] * .22 + Math.sin(U.beat * .39) * .05, y + Math.abs(Math.sin(Math.PI * U.beat * .5)) * .012, z];
     U.amb = lerp(.62, 1.3, bright); U.fogk = lerp(.03, .05, bright);
-    sky('night', 1, lerp(.6, 1, bright), 1 + z * .0022);
-    ground(0, lerp(.25, .8, bright));
+    sky('night', 1, lerp(.6, 1, bright), 1 + Math.max(0, z) * .0022);
+    ground(0, lerp(.25, .8, bright) + .14 * step(.2, -1, u)); if (u < .4) gate(u);
     rig(RIG, { stage: 1, tent: 1, stand: 1, bass: 1, dj: 1 }, 1, 1, 1);
     haze(RIG + 1.6, .8, .6, 5.5); haze(24, -.2, .2 * step(30, 20, z), 4); haze(12, 0, .16 * step(16, 8, z), 3.6);
     crowd(rows.slice(0, partyRange[0]), 0, 1, U.amb, 0);
-    if (z < 24) throwCans(z, step(23, 19, z));
+    if (z < 24) throwCans(z, step(23, 19, z) * step(-.35, -.1, u));
     confetti(z, step(4.6, 6, u) * .9);
     WORDS.forEach(function (w) {
       if (w.z) { var d = w.z - z, k = 5.5; if (d < 3.4 || d > 11) return; word(w, 0, Math.min(wordY(w, k) + (d - k) * .04, under(w, k, d)), w.z, wordWidth(w, k), step(11, 9, d) * step(3.5, 4.5, d) * (w.until ? step(w.until[1], w.until[0], u) : 1), wobble[0] * .16 + (d - 6) * .02); }
@@ -374,11 +426,11 @@ function frame(u) {
     var dark = step(T.dark[0], T.dark[1], u), lit = step(T.lights[0], T.lights[1], u), show2 = u > (T.dark[1] + T.lights[0]) / 2,
       /* the camera steps back in the dark to let the crowd in */
       dist = show2 ? (V.port ? lerp(14, 13.2, step(10.5, 11.5, u)) : lerp(14.2, 13.4, step(10.5, 11.5, u))) : V.port ? lerp(10.6, 9.6, step(7.5, 10.4, u)) : lerp(9.7, PLACE, step(7.5, 10.4, u));
-    var lift = step(10.5, 11.3, u); U.ly = lerp(V.port ? -.02 : -.02, V.port ? 0 : .1, lift); U.cam = [wobble[0] * .25, lerp(3.25, 3.8, lift) + wobble[1] * .05, 0]; U.amb = lerp(1, 1.35, lit); U.fogk = .02 * lit;
+    var lift = step(10.5, 11.3, u); U.ly = lerp(V.port ? -.02 : -.02, V.port ? 0 : .1, lift); U.cam = [wobble[0] * .25, lerp(3.25 - .2 * step(8.8, 8.92, u) * step(9.6, 9.46, u), 3.8, lift) + wobble[1] * .05, 0]; U.amb = lerp(1, 1.35, lit); U.fogk = .02 * lit;
     var g = {}; ['stage', 'tent', 'stand', 'bass', 'dj'].forEach(function (k) { g[k] = clamp((u - T[k][0]) / (T[k][1] - T[k][0]), 0, 1); });
     for (var i = 0; i < T.places.length; i++) {
       var pl = T.places[i], s = i ? step(pl[1], pl[1] + .14, u) : 1, nx = T.places[i + 1]; if (s <= 0 || (nx && u > nx[1] + .16)) continue;
-      sky(pl[0], s, pl[0] === 'night' ? lerp(.35, 1, lit) : 1 - dark * .8, 1.04 + (u - pl[1]) * .035, -i * .01);
+      sky(pl[0], s, pl[0] === 'night' ? lerp(.35, 1, lit) : 1 - dark * .8, 1 + (u - pl[1]) * .035, -i * .01);
     }
     if (dark > 0) ground(0, lerp(.1, .8, lit) * dark);
     /* nobody puts a tent up indoors: it folds away for the barn */
@@ -415,7 +467,7 @@ function captions(u) {
     capEls[live].style.opacity = a.toFixed(3);
     if (beats[live].id === 'b-setup') { var now = 'field'; T.places.forEach(function (p) { if (u >= p[1] + .06 && PLACE_CAPS[p[0]]) now = p[0]; }); if (capEls[live].textContent !== PLACE_CAPS[now]) capEls[live].textContent = PLACE_CAPS[now]; }
   }
-  var n = Math.round(u / T.end * 7); meter.forEach(function (m, i) { m.classList.toggle('on', i < n || (i === 0 && u >= 0)); });
+  var n = Math.round((u - T.start) / (T.end - T.start) * 7); meter.forEach(function (m, i) { m.classList.toggle('on', i < n || i === 0); });
 }
 
 /* ---------- running ---------- */
@@ -455,9 +507,9 @@ function begin() {
   var fonts = document.fonts && document.fonts.load ? Promise.all(WORDS.map(function (w) { return document.fonts.load((w.font === 'Syncopate' ? '700 ' : '') + '80px "' + w.font + '"', 'We'); })) : Promise.resolve();
   var C = ART.cut, G = ART.bg;
   /* first what the opening needs, then the stage, then the places */
-  Promise.all([fonts, picture('atlas', ART.atlas), picture('night', G.night)]).then(function (r) {
+  Promise.all([fonts, picture('atlas', ART.atlas), picture('night', G.night)].concat(['wall', 'doorl', 'doorr', 'guard1', 'guard2', 'push1', 'push2'].map(function (k) { return picture(k, C[k]); }))).then(function (r) {
     if (!gl) return; if (!r[1]) { broken = true; choose(); return; }
-    setType(); ready = true; dirty = true; root.classList.add('live');
+    setType(); soft(); ready = true; dirty = true; root.classList.add('live');
     return Promise.all(['top', 'face', 'tent', 'dj', 'stand', 'bass', 'haze'].map(function (k) { return picture(k, C[k]); }).concat(picture('floor', C.floor, { repeat: true })));
   }).then(function () { if (!gl) return; return Promise.all(['field', 'street', 'barn', 'park'].map(function (k) { return picture(k, G[k]); })); }).then(function () { if (gl) root.classList.add('loaded'); });
   return true;

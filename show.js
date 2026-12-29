@@ -38,15 +38,15 @@ var T = {
   end: 11.7,
   z: [[0, 0], [4.5, 28.4], [5.0, 29], [6.2, 32.2, 1], [6.9, 32.6], [7.6, 34.4, 1]],
   zPhone: [[0, 0], [4.5, 27.6], [5.0, 28.2], [6.2, 31, 1], [6.9, 31.4], [7.6, 33, 1]],
-  y: [[0, 2.3], [2.2, 2.3], [4.3, 3.25, 1], [6.2, 3.45, 1], [7.55, 3.45]],
+  y: [[0, 2.7], [2.2, 2.8], [4.3, 3.35, 1], [6.2, 3.6, 1], [7.55, 3.6]],
   world2: 7.5,
   places: [['field', 7.4], ['street', 8.3], ['barn', 8.9], ['park', 9.45], ['night', 10.42]],
   /* the gear stands on the ground wherever it goes; the low stage only comes in, in the dark, for the last crowd */
   tent: [7.62, 7.86], stand: [7.78, 7.96], bass: [7.88, 8.06], dj: [8.0, 8.16], stage: [10.5, 10.55],
-  dark: [10.36, 10.5], lights: [10.58, 10.72], crowd: [10.6, 10.95]
+  dark: [10.36, 10.5], lights: [10.58, 10.72], crowd: [10.5, 10.52], guests: [8.02, 8.42]
 };
 /* the whole setup is one tent, a speaker on a stand each side and a bass box beside each stand (Thomas, 2026-12-28) */
-var RIG = 42.5, EDGE = 1.05, REAR = 1.3;
+var PLACE = 8.9, RIG = 42.5, EDGE = 1.05, REAR = 1.3, BACKFOOT = .185; /* the tent's back feet sit .145 of its height above the front ones in the picture */
 /* measured in the trimmed picture: the tent's front edge, where the name goes */
 var FIT = { valanceY: .735, valanceH: .062 };
 function gear() { return V.port ? { stageW: 5.7, stageH: 1.75, tent: 3.4, stand: 2.0, bass: 2.3, standH: 2.2, bassH: .72 } : { stageW: 7.8, stageH: 1.5, tent: 3.8, stand: 2.45, bass: 3.15, standH: 2.4, bassH: .86 }; }
@@ -81,7 +81,7 @@ var CROWD_V = '#version 300 es\nprecision highp float;' +
   'if(ia.w<.5||ia.w>1.5){float dd=p.z-cam.z;float part=smoothstep(4.2,.9,dd)*max(0.,1.-abs(p.x-cam.x)/1.1)*.95;p.x+=(p.x<cam.x?-1.:1.)*part;}' +
   'if(ia.w>1.5){p.x+=q.x*ia.x;p.z+=(q.y-.5)*ia.y;p.y=.004;o=vec2(0.);a=rise;}' +
   'else if(ia.w<.5){float j=pow(abs(sin(3.14159*(beat+ia.z))),.85)*ib.x*energy;' +
-  ' float lean=sin(3.14159*beat*.5+ia.z*6.283)*.05*energy;o=vec2(q.x*ia.x*ib.z+lean*q.y*ia.y,q.y*ia.y*(1.-j));a=rise;}' +
+  ' float lean=sin(3.14159*beat*.5+ia.z*6.283)*.05*energy;float up=q.y*q.y,arm=max(0.,q.y-.6);float g=ia.z*17.;float sway=(sin(3.14159*beat*.5+g)*.085+sin(3.14159*beat+g*1.7)*.035)*up+sin(3.14159*beat+g*2.3)*.34*arm*arm;o=vec2(q.x*ia.x*ib.z+lean*q.y*ia.y+sway*ia.y*energy*.6,q.y*ia.y*(1.-j)+arm*sin(3.14159*beat+g*.9)*.07*energy);a=rise;}' +
   'else{float t=time*ib.x+ia.z*9.;float y=mod(p.y-t*.9,fall);p.y=y;p.x+=sin(t*1.7+ia.z*20.)*.35;float r=t*2.2+ia.z*30.;float s=cos(t*3.1+ia.z*11.);' +
   ' vec2 k=vec2(q.x*ia.x*s,(q.y-.5)*ia.y);o=vec2(k.x*cos(r)-k.y*sin(r),k.x*sin(r)+k.y*cos(r));a=smoothstep(0.,.5,y)*smoothstep(fall,fall-.6,y)*rise;}' +
   'd=p.z-cam.z;vec2 e=vec2(p.x+o.x-cam.x,p.y+o.y-cam.y)*f;gl_Position=vec4(e+look*d,0.,d);sx=e.x/max(d,.05);' +
@@ -144,46 +144,47 @@ function picture(key, info, o) {
 }
 
 /* ---------- crowd ---------- */
-var rows = [], crowdVAO, crowdBuf, quadVAO, confRange = [0, 0], partyRange = [0, 0], shade = [[0, 0], [0, 0]], FLOATS = 14;
+var rows = [], crowdVAO, crowdBuf, quadVAO, confRange = [0, 0], partyRange = [0, 0], placeRange = [0, 0], shade = [[0, 0], [0, 0]], FLOATS = 14;
 function buildCrowd() {
   seed = 7; rows = [];
   var pit = false, feet = [], data = [], inner = [], uv = phone ? ART.atlas.uvm : ART.atlas.uv, n = 0;
   function add(piece, x, y, z, phase, kind, a, b, flip) { data.push(x, y, z, uv[piece[0]][0], uv[piece[0]][1], uv[piece[0]][2], uv[piece[0]][3], piece[1], piece[2], phase, kind, a, b, flip); n++; }
-  /* gapAt leaves a walkway down the middle, so there is open floor and you see people stand on it from hat to shoes */
-  function row(z, half, gapAt, loose) {
-    var from = n, last = -1; if (gapAt) { side(-1); side(1); } else side(0);
-    function side(dir) {
-    var x = dir ? gapAt + rnd() * .3 : -half + rnd() * .5;
-    while (x < half) {
-      /* nobody has a twin close by: the people along the walkway are the ones you look at */
-      var k, pc, near = dir && x < gapAt + 1.9, tries = 0;
+  /* a packed row, shoulder to shoulder. from/to are the two edges; nobody has a twin close by, in this row or the one before */
+  var before = [];
+  function row(z, from, to, loose, low) {
+    var a = n, x = from + rnd() * .4, now = [];
+    while (x < to) {
+      var k, pc, tries = 0;
       do { k = Math.floor(rnd() * ART.people.length); pc = ART.people[k]; }
-      while (++tries < 60 && (k === last || (pc[2] > 2.75 && (pit ? Math.abs(x) < 5 : Math.abs(x) < 1.4 || rnd() < .55)) || (near && inner.indexOf(k) >= 0)));
-      if (near) { inner.push(k); if (inner.length > 11) inner.shift(); }
-      last = k; var s = .92 + rnd() * .16, w = pc[1] * s;
-      var b = Math.min(w, .95), px = dir ? dir * (x + b * .3) : x + w / 2, pz = z + rnd() * .3;
-      feet.push([px, pz, w]); add([pc[0], w, pc[2] * s], px, 0, pz, rnd() * .22 - .11 + (rnd() < .2 ? .5 : 0), 0, .012 + rnd() * .02, .72 + rnd() * .4, rnd() < .5 ? -1 : 1);
-      x += b * (.62 + rnd() * .22) * (loose || 1);
+      while (++tries < 60 && ((pc[2] > 2.75 && (low || Math.abs(x) < 3 || rnd() < .6)) || now.slice(-5).some(function (q) { return q[0] === k; }) || before.some(function (q) { return q[0] === k && Math.abs(q[1] - x) < 1.7; })));
+      var s = .92 + rnd() * .16, w = pc[1] * s, b = Math.min(w, .95), px = x + b / 2, pz = z + rnd() * .45;
+      feet.push([px, pz, w]); now.push([k, x]); add([pc[0], w, pc[2] * s], px, 0, pz, rnd() * .22 - .11 + (rnd() < .2 ? .5 : 0), 0, .02 + rnd() * .026, .72 + rnd() * .4, rnd() < .5 ? -1 : 1);
+      x += b * (.56 + rnd() * .18) * (loose || 1);
     }
-    }
-    rows.push({ z: z, a: from, n: n - from });
+    before = now; return { z: z, a: a, n: n - a };
   }
+  function add2(list) { list.forEach(function (q) { rows.push(q); }); }
   /* where each pair of shoes meets the ground, drawn under everybody */
   function ground2(k) { var a = n; feet.forEach(function (q) { data.push(q[0], 0, q[1], 0, 0, 0, 0, Math.min(1.5, q[2] * .8), .46, 0, 2, 0, 1, 1); n++; }); feet = []; shade[k] = [a, n - a]; }
-  var half = phone ? 6.2 : 12.5;
-  for (var z = 3.2; z < 27.6; z += 1.5) row(z, half, (phone ? .62 : 1) + rnd() * .15, 1.15);
-  row(31.5, half, phone ? 1.1 : 1.35); row(32.1, half, phone ? 1.25 : 1.95);
-  /* the middle fills up in front of the stage; nobody there sits on shoulders, so the DJ stays in view */
-  pit = true; [36.6, 37.5, 38.4].forEach(function (z) { row(z, phone ? 4.2 : 7.5, 0, 1.25); }); pit = false;
+  var half = phone ? 6.6 : 13, G = gear(), side = G.stageW / 2 + .25;
+  /* one mob from the back row to the lip of the stage, and around both ends of it: no open floor anywhere */
+  for (var z = 2.4; z < RIG - EDGE - .7; z += z < 24 ? 1.3 : 1.12) add2([row(z, -half, half, 1, z > 27)]);
+  for (z = RIG - EDGE + .1; z < RIG + 6; z += 1.3) { add2([row(z, -half - 3, -side, 1, true)]); add2([row(z + .02, side, half + 3, 1, true)]); }
   ground2(0); var f = n;
   for (var i = 0; i < (phone ? 90 : 190); i++) { var c = ART.conf[i % ART.conf.length]; add(c, (rnd() - .5) * (phone ? 8 : 16), rnd() * 8, 2 + rnd() * 9, rnd(), 1, .55 + rnd() * .5, 1.3, 1); }
   confRange = [f, n - f];
-  f = rows.length;
-  /* the finale crowd opens out toward the tent, so the DJ, both speakers and the dance floor stay in view */
-  pit = true; [[9.7, 1.2], [8.8, 1.2], [7.9, 1.25], [7, 1.45]].forEach(function (q) { row(q[0], half, 0, q[1]); }); pit = false;
+  f = rows.length; before = [];
+  var far = V.port ? 13.2 : 13.4;
+  for (z = 5.2; z < far - EDGE - .6; z += 1.05) add2([row(z, -half, half, 1, true)]);
+  for (z = far - EDGE + .1; z < far + 6; z += 1.3) { add2([row(z, -half - 3, -side, 1, true)]); add2([row(z + .02, side, half + 3, 1, true)]); }
   partyRange = [f, rows.length]; ground2(1);
+  /* the crowd at every place we set up: close in front, and packed down both sides of the gear */
+  f = rows.length; before = []; var off = G.bass + .55;
+  for (z = 2.3; z < 3.9; z += .75) add2([row(z, -half, half, .92, true)]);
+  for (; z < PLACE + 3; z += .95) { add2([row(z, -half, -off, 1, true)]); add2([row(z + .02, off, half, 1, true)]); }
+  placeRange = [f, rows.length]; ground2(7);
   /* and where the stage, the tent legs, the speakers, the bass boxes and the DJ stand touch it */
-  var G = gear(); for (var k = -4; k <= 4; k++) feet.push([k * G.stageW / 8.6, -EDGE, 1.3]); ground2(2);
+  for (var k = -4; k <= 4; k++) feet.push([k * G.stageW / 8.6, -EDGE, 1.3]); ground2(2);
   [[[G.tent * .485, 0, .5]], [[G.stand, .1, 1.05]], [[G.bass, -.35, 1.15]]].forEach(function (l, i) { l.forEach(function (q) { feet.push([-q[0], q[1], q[2]], q); }); ground2(3 + i); });
   [-.62, 0, .62].forEach(function (x) { feet.push([x, .2, 1.2]); }); ground2(6);
   gl.bindVertexArray(crowdVAO); gl.bindBuffer(gl.ARRAY_BUFFER, crowdBuf);
@@ -194,7 +195,7 @@ function crowdDraw(from, count) {
   var s = FLOATS * 4, o = from * s;
   gl.vertexAttribPointer(1, 3, gl.FLOAT, false, s, o); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, s, o + 12);
   gl.vertexAttribPointer(3, 4, gl.FLOAT, false, s, o + 28); gl.vertexAttribPointer(4, 3, gl.FLOAT, false, s, o + 44);
-  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 18, count);
 }
 
 /* ---------- type: set by the browser, given real thickness in the scene ---------- */
@@ -261,7 +262,7 @@ function crowd(rowList, zoff, rise, amb, k) {
     put(z, function () {
       if (!tex.atlas) return; use(P.crowd); var u = P.crowd.u; gl.bindTexture(gl.TEXTURE_2D, tex.atlas.t);
       gl.uniform1f(u.beat, U.beat); gl.uniform1f(u.energy, U.energy); gl.uniform1f(u.rise, rise); gl.uniform1f(u.zoff, zoff); gl.uniform1f(u.fall, 8);
-      gl.uniform1f(u.amb, amb * (1 + U.pulse * .25)); gl.uniform1f(u.tint, U.party ? .66 : .74); gl.uniform3fv(u.fog, U.fog); gl.uniform1f(u.fogk, U.fogk); crowdDraw(r.a, r.n);
+      gl.uniform1f(u.amb, amb * (1 + U.pulse * .25)); gl.uniform1f(u.tint, U.day ? .34 : U.party ? .66 : .74); gl.uniform3fv(u.fog, U.fog); gl.uniform1f(u.fogk, U.fogk); crowdDraw(r.a, r.n);
     });
   });
 }
@@ -291,10 +292,10 @@ function rig(z, g, lit, unlit, open) {
     gl.uniform1f(u.zoff, z); ['stage', 'tent', 'stand', 'bass', 'dj'].forEach(function (k, i) { var a = step(.5, 1, g[k]) * (k === 'tent' ? open : 1) * (i && g.stage > 0 ? 0 : 1); if (a > 0) { gl.uniform1f(u.rise, a); crowdDraw(shade[2 + i][0], shade[2 + i][1]); } });
   });
   /* the low stage: its front, and its floor drawn exactly as deep as this camera height would show it */
-  var up = G.stageH * g.stage, zf = z - EDGE, df = zf - U.cam[2], db = z + REAR - U.cam[2];
+  var up = G.stageH * g.stage, zf = z - EDGE, df = zf - U.cam[2], dz = z - U.cam[2], high = Math.max(.2, U.cam[1] - up), foot = G.tent / A.tent.a * BACKFOOT, db = Math.max(dz + REAR, dz * high / Math.max(.12, high - foot));
   if (g.stage > 0) {
     var sa = step(0, .3, g.stage) * near(zf), deep = Math.max(0, (U.cam[1] - up) * (1 - df / db));
-    if (deep > .01) put(z + REAR, function () { quad({ key: 'top', x: 0, y: up, z: zf, w: G.stageW, h: deep, amb: amb * .9, tint: .3 * lit, alpha: sa }); });
+    if (deep > .01) put(z + REAR + 5, function () { quad({ key: 'top', x: 0, y: up, z: zf, w: G.stageW, h: deep, amb: amb * .9, tint: .3 * lit, alpha: sa }); });
     put(zf, function () { quad({ key: 'face', x: 0, y: 0, z: zf, w: G.stageW, h: up, amb: amb, tint: .3 * lit, alpha: sa }); });
   }
   if (g.tent * open > 0) {
@@ -351,7 +352,7 @@ function frame(u) {
   U.cA = A; U.cB = B; U.fog = [(A[0] + B[0]) * .13, (A[1] + B[1]) * .11, (A[2] + B[2]) * .15];
   /* a little wider wherever there is a crowd, so the higher camera still sees everybody down to their shoes */
   var wide = V.port ? .94 : .87; wide = second ? lerp(1, V.port ? .95 : .9, step(10.5, 11.3, u)) : lerp(wide, 1, step(5, 6.2, u)); V.fy = V.fy0 * wide; V.fx = V.fx0 * wide;
-  U.lx = 0; on = null; U.energy = 1; U.party = second;
+  U.lx = 0; on = null; U.energy = 1; U.party = second; U.day = false;
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(.012, .012, .02, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   if (!second) {
@@ -372,8 +373,8 @@ function frame(u) {
   } else {
     var dark = step(T.dark[0], T.dark[1], u), lit = step(T.lights[0], T.lights[1], u), show2 = u > (T.dark[1] + T.lights[0]) / 2,
       /* the camera steps back in the dark to let the crowd in */
-      dist = show2 ? (V.port ? lerp(14, 13.2, step(10.5, 11.5, u)) : lerp(14.2, 13.4, step(10.5, 11.5, u))) : V.port ? lerp(12.6, 11.6, step(7.5, 10.4, u)) : lerp(14, 12.8, step(7.5, 10.4, u));
-    var lift = step(10.5, 11.3, u); U.ly = lerp(V.port ? -.2 : -.3, V.port ? 0 : .1, lift); U.cam = [wobble[0] * .25, lerp(1.9, 3.8, lift) + wobble[1] * .05, 0]; U.amb = lerp(1, 1.35, lit); U.fogk = .02 * lit;
+      dist = show2 ? (V.port ? lerp(14, 13.2, step(10.5, 11.5, u)) : lerp(14.2, 13.4, step(10.5, 11.5, u))) : V.port ? lerp(10.6, 9.6, step(7.5, 10.4, u)) : lerp(9.7, PLACE, step(7.5, 10.4, u));
+    var lift = step(10.5, 11.3, u); U.ly = lerp(V.port ? -.02 : -.02, V.port ? 0 : .1, lift); U.cam = [wobble[0] * .25, lerp(3.25, 3.8, lift) + wobble[1] * .05, 0]; U.amb = lerp(1, 1.35, lit); U.fogk = .02 * lit;
     var g = {}; ['stage', 'tent', 'stand', 'bass', 'dj'].forEach(function (k) { g[k] = clamp((u - T[k][0]) / (T[k][1] - T[k][0]), 0, 1); });
     for (var i = 0; i < T.places.length; i++) {
       var pl = T.places[i], s = i ? step(pl[1], pl[1] + .14, u) : 1, nx = T.places[i + 1]; if (s <= 0 || (nx && u > nx[1] + .16)) continue;
@@ -383,8 +384,13 @@ function frame(u) {
     /* nobody puts a tent up indoors: it folds away for the barn */
     var barn = T.places[2][1], park = T.places[3][1];
     rig(dist, g, lit, lerp(.92, .05, dark), 1 - step(barn, barn + .14, u) * step(park + .14, park, u));
+    var gs = show2 ? 0 : step(T.guests[0], T.guests[1], u);
+    if (gs > 0) {
+      var day = [[.5, .55, .85], [1, .66, .4], [1, .68, .36], [.95, .86, .6]], pi = u < T.places[1][1] ? 0 : u < barn ? 1 : u < park ? 2 : 3, t2 = pi ? step(T.places[pi][1], T.places[pi][1] + .14, u) : 1, was = day[Math.max(0, pi - 1)], is = day[pi], tone = is.map(function (v, i) { return lerp(was[i], v, t2); });
+      U.day = true; U.cA = tone; U.cB = tone; crowd(rows.slice(placeRange[0], placeRange[1]), (gs - 1) * 12.5, 1, lerp(.86, .05, dark), 7);
+    }
     var cr = step(T.crowd[0], T.crowd[1], u);
-    if (cr > 0) { crowd(rows.slice(partyRange[0], partyRange[1]), 0, cr, 1.25, 1); confetti(0, lit); haze(dist + 1.6, .9, .75 * lit, 6); }
+    if (cr > 0) { crowd(rows.slice(partyRange[0], partyRange[1]), 0, cr, lerp(.06, 1.25, lit), 1); confetti(0, lit); haze(dist + 1.6, .9, .75 * lit, 6); }
     WORDS.forEach(function (w) { if (w.on && w.id !== 'dj') own(w, u); });
     /* out of the dark and into the first place */
     sky('night', 1 - step(T.world2, T.world2 + .24, u), 0, 1, -79);
@@ -440,7 +446,9 @@ function begin() {
   try { P.crowd = program(CROWD_V, CROWD_F); P.quad = program(QUAD_V, QUAD_F); } catch (e) { console.error(e); gl = null; return false; }
   var qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-.5, 0, .5, 0, -.5, 1, .5, 1]), gl.STATIC_DRAW);
   quadVAO = gl.createVertexArray(); gl.bindVertexArray(quadVAO); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  crowdVAO = gl.createVertexArray(); gl.bindVertexArray(crowdVAO); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  var bend = []; for (var bi = 0; bi < 9; bi++) bend.push(-.5, bi / 8, .5, bi / 8);
+  var bb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(bend), gl.STATIC_DRAW);
+  crowdVAO = gl.createVertexArray(); gl.bindVertexArray(crowdVAO); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   crowdBuf = gl.createBuffer(); [1, 2, 3, 4].forEach(function (i) { gl.enableVertexAttribArray(i); gl.vertexAttribDivisor(i, 1); });
   cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); gl = null; ready = false; broken = true; choose(); });
   size(); buildCrowd();

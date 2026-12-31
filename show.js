@@ -35,8 +35,8 @@ function rgb(h) { return [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3,
 
 /* ---------- the show, in screens of scroll ---------- */
 var T = {
-  /* the gate comes first: shut and guarded, then the two of them turn, push it open, and you walk through into the crowd */
-  start: -2, end: 11.7, turn: [-1.74, -1.36], open: [-1.36, -.6], walk: -1.3,
+  /* the gate comes first: its film plays, then the scroll walks you through it (walk) and it gives way to the crowd (fade) */
+  start: -2, end: 11.7, walk: [-1.4, -.5], fade: [-.72, -.48],
   z: [[0, 0], [4.5, 28.4], [5.0, 29], [6.2, 32.2, 1], [6.9, 32.6], [7.6, 34.4, 1]],
   zPhone: [[0, 0], [4.5, 27.6], [5.0, 28.2], [6.2, 31, 1], [6.9, 31.4], [7.6, 33, 1]],
   y: [[0, 2.7], [2.2, 2.8], [4.3, 3.35, 1], [6.2, 3.6, 1], [7.55, 3.6]],
@@ -235,16 +235,7 @@ function setSign() {
   if (tex.sign) gl.deleteTexture(tex.sign.t);
   tex.sign = { t: upload(c), a: c.width / c.height };
 }
-/* the same name on the gate, ten letters to a door, so the doors part between two letters and never through one */
-function setGateSign() {
-  var S = 150, half = ['JUSTUS ENT', 'ERTAINMENT'], c = document.createElement('canvas'), x = c.getContext('2d'), f = S + 'px "Anton"', wide = 0;
-  x.font = f; half.forEach(function (t) { wide = Math.max(wide, x.measureText(t).width); });
-  c.width = Math.ceil(wide + 14) * 2; c.height = 200; x = c.getContext('2d'); x.font = f; x.textBaseline = 'middle'; x.fillStyle = '#eef1f6';
-  x.textAlign = 'right'; x.fillText(half[0], c.width / 2 - 4, 106); x.textAlign = 'left'; x.fillText(half[1], c.width / 2 + 4, 106);
-  if (tex.gsign) gl.deleteTexture(tex.gsign.t);
-  tex.gsign = { t: upload(c), a: c.width / c.height };
-}
-function setType() { WORDS.forEach(setWord); setSign(); setGateSign(); }
+function setType() { WORDS.forEach(setWord); setSign(); }
 
 /* ---------- drawing ---------- */
 var U = {}, list = [];
@@ -364,63 +355,39 @@ function throwCans(z, amt) {
     put(c.z, function () { quad({ t: tex.atlas.t, x: c.x + c.v * q, y: y, z: c.z, w: pc[1], h: pc[2], ay: .5, roll: q * 9 + i, box: b, amb: U.amb * 1.3, tint: .55, alpha: amt * step(0, .08, q) * step(1, .9, q) }); });
   });
 }
-/* ---------- the gate ---------- */
-var GATE = { z: -2.5, h: 5.2, man: 4.5 };
-function gateGap() { return Math.max(8.7 * V.fy / 2, (V.port ? 7.9 : 11) * V.fx / 2); }
-/* from standing in front of the shut gate to the back row, arriving at the pace the walk goes on with */
-function approach(u) {
-  var a = GATE.z - gateGap(), t = clamp((u - T.walk) / -T.walk, 0, 1), v = -T.walk * (V.port ? T.zPhone : T.z)[1][1] / 4.5;
-  return a - .25 * (1 - step(T.start, T.walk, u)) + (0 - a) * (3 * t * t - 2 * t * t * t) + v * (t * t * t - t * t);
+/* ---------- the gate ----------
+ * A film in the page (Thomas, 2026-12-31): two men walk up and push the doors open. It plays once, silent, by itself. The scroll
+ * never drives it and is never held: it only carries the visitor forward through the gateway and into the back row. */
+var gateEl = show.querySelector('.gate'), film = gateEl.querySelector('.film'), clip = gateEl.querySelector('video'), first = gateEl.querySelector('img');
+var tallQ = matchMedia('(max-aspect-ratio: 9/10)'), clipSrc = '', refused = false, gone = null, pass = 4;
+function clipLoad() {
+  var src = clip.getAttribute(tallQ.matches ? 'data-tall' : 'data-wide'); if (src === clipSrc) return;
+  /* a tablet or window turned the other way gets the other file, at the same moment */
+  var at = clip.currentTime || 0; clipSrc = src; gateEl.classList.remove('on'); clip.preload = 'auto'; clip.src = src;
+  if (at) clip.addEventListener('loadedmetadata', function () { clip.currentTime = Math.min(at, clip.duration - .05); }, { once: true });
 }
-/* the scroll picks the picture, a short clock finishes the change: nobody can stop the scroll halfway and see two of him */
-var pose = {}, busy = false;
-function posed(m, want) {
-  var p = pose[m] || (pose[m] = { now: want, was: want, t: -1e9 }), n = performance.now();
-  if (want !== p.now) { p.was = p.now; p.now = want; p.t = n; }
-  p.k = clamp((n - p.t) / 110, 0, 1); if (p.k < 1) busy = true; return p;
-}
-/* which of his six pictures this is: 0 on guard, 1 and 2 turning, 3 hands on the door, 4 shoving, 5 door wide open */
-function moment(t, o) {
-  var k = [[0, 0], [.22, 0], [.3, 1], [.5, 1], [.58, 2], [.78, 2], [.88, 3]], q = [[0, 3], [.06, 3], [.14, 4], [.62, 4], [.72, 5]];
-  return o > 0 ? keys(q, o) : keys(k, t);
-}
+clip.addEventListener('playing', function () { gateEl.classList.add('on'); });
+clip.addEventListener('seeked', function () { gateEl.classList.add('on'); });
+/* some phones refuse films until the first touch (battery saver) */
+['touchend', 'click', 'keydown'].forEach(function (e) { addEventListener(e, function () { refused = false; }, { passive: true }); });
 function gate(u) {
-  var C = ART.cut; if (!tex.wall || !tex.doorl || !tex.doorr || GATE.z < U.cam[2] - 3) return;
-  var s = GATE.h / .655, W = s * 16 / 9, z = GATE.z, hw = GATE.h * C.doorl.a, o = step(T.open[0], T.open[1], u), th = 1.48 * o, amb = 1.5, t = step(T.turn[0], T.turn[1], u), y0 = .1;
-  var show1 = function (key, box, x, w, h, y) { quad({ key: key, x: x, y: y, z: z, w: w, h: h, box: box, amb: amb, tint: .16 }); };
-  put(z, function () {
-    show1('wall', null, 0, W, s * .8, -.06);
-    /* more of the same fence for very wide screens */
-    if (1 / V.fx * (z - U.cam[2]) > W / 2 - .3) [-1, 1].forEach(function (d) { show1('wall', d < 0 ? [.2, 0, 0, 1] : [1, 0, .8, 1], d * W * .6, W * .2, s * .8, -.06); show1('wall', d < 0 ? [0, 0, .2, 1] : [.8, 0, 1, 1], d * W * .8, W * .2, s * .8, -.06); });
-  });
-  [-1, 1].forEach(function (d) {
-    var key = d < 0 ? 'doorl' : 'doorr', hx = d * (hw + .02), far = z + hw * Math.sin(th);
-    put(far + .02, function () {
-      var q = { key: key, x: hx, y: y0, z: z + .02, w: hw, h: GATE.h, ax: d < 0 ? 0 : 1, yaw: -d * th, amb: amb * lerp(1, 1.5, o), tint: lerp(.16, .5, o) }; quad(q);
-      if (!tex.gsign) return;
-      /* the name runs across both doors and parts in the middle */
-      var full = hw * 2 * (V.port ? .7 : .92), half = full / 2, k = hw / half; quad({ key: 'gsign', x: hx, y: y0 + GATE.h * .505, z: z + .005, w: half, h: full / tex.gsign.a, ax: d < 0 ? 1 - k : k, ay: .5, yaw: -d * th, box: d < 0 ? [0, 0, .5, 1] : [.5, 0, 1, 1], amb: 1.35, mode: 3 });
-    });
-    /* he stands guard, turns round, sets his hands on the steel and walks it open. Every moment is its own picture, always
-       facing the camera squarely, and from the push on his palms are pinned to one spot on the door: the door moves with him. */
-    var m = d < 0 ? 1 : 2, tall = ART.tall, grip = Math.min(hw * .66, .72 / Math.max(.05, Math.cos(th))), hold = hx - d * grip * Math.cos(th), deep = z + grip * Math.sin(th) - .06;
-    var rest = V.port ? 2.72 : 3.55, stand = 1.42, shots = ['guard' + m, 'push' + m + 1, 'push' + m + 2, 'push' + m + 3, 'push' + m + 4, 'push' + m + 5], at = posed(m, Math.round(moment(t, o)));
-    shots.forEach(function (s, i) {
-      /* the next picture comes in on top before the last one leaves, so he never thins out in between */
-      var a = i === at.now ? clamp(at.k * 2, 0, 1) : i === at.was ? clamp(2 - at.k * 2, 0, 1) : 0, key = s; if (a <= 0 || !tex[key]) return;
-      var h = GATE.man * tall[key] / tall.guard1, w = h * C[key].a, push = i > 3, walk = t * (1 - o), px = push ? hold : d * lerp(rest, stand, t), pz = push ? deep : lerp(z - .75, z - .3, t) + (i === 3 ? grip * Math.sin(th) : 0);
-      var close = step(.35, 1.3, pz - U.cam[2]), bob = Math.abs(Math.sin(u * 24)) * .035 * (walk > .02 && walk < .98 || o > .02 && o < .98 ? 1 : 0); if (close <= 0) return;
-      put(z + 8 - i * .001, function () { quad({ t: soft(), flat: true, x: push ? px - d * w * .5 : px, y: .01, z: pz - .4, w: w * 1.15, h: 1.1, alpha: .75 * close * a }); });
-      put(pz - (i === at.now ? .002 : 0), function () { quad({ key: key, x: px, y: bob, z: pz, w: w, h: h * (1 + Math.sin(U.time * 1.5 + d) * .003), ax: push ? (d < 0 ? 0 : 1) : .5, amb: 1.25, tint: lerp(.1, .3, o), alpha: a * close }); });
-    });
-  });
-  haze(z + 2.3, -.2, .5 * o * step(-.1, -.5, u), 4.4);
+  var k = clamp((u - T.walk[0]) / (T.walk[1] - T.walk[0]), 0, 1), a = 1 - step(T.fade[0], T.fade[1], u), hide = a <= 0;
+  if (hide !== gone) { gone = hide; gateEl.style.visibility = hide ? 'hidden' : ''; }
+  if (!hide) { film.style.transform = k > 0 ? 'scale(' + Math.pow(pass, Math.pow(k, 1.25)).toFixed(4) + ')' : ''; gateEl.style.opacity = a.toFixed(3); }
+  if (!clipSrc && first.complete) clipLoad();
+  if (!clipSrc) return;
+  var run = !paused && !hide && onScreen && !clip.ended;
+  /* somebody already walking in finds the doors open: the rest of the film runs faster, or jumps there if the phone refuses to play it */
+  var rate = u > T.walk[0] - .15 && clip.currentTime < 6.6 ? 2.5 : 1; if (clip.playbackRate !== rate) clip.playbackRate = rate;
+  if (refused && u > T.walk[0] && clip.readyState > 0 && clip.currentTime < 7) clip.currentTime = 7.9;
+  if (run && clip.paused && !refused) { var p = clip.play(); if (p) p.catch(function (e) { if (e.name === 'NotAllowedError') refused = true; }); }
+  else if (!run && !clip.paused) clip.pause();
 }
-/* a soft contact shadow, so nobody floats */
-function soft() {
-  if (tex.soft) return tex.soft.t; var n = 64, c = document.createElement('canvas'), x, d; c.width = c.height = n; x = c.getContext('2d'); d = x.createImageData(n, n);
-  for (var i = 0; i < n * n; i++) d.data[i * 4 + 3] = 255 * Math.pow(Math.max(0, 1 - Math.hypot(i % n - 31.5, Math.floor(i / n) - 31.5) / 31.5), 1.3);
-  x.putImageData(d, 0, 0); tex.soft = { t: upload(c), a: 1 }; return tex.soft.t;
+tallQ.addEventListener ? tallQ.addEventListener('change', function () { if (clipSrc) clipLoad(); }) : 0;
+/* the camera behind the gate: from the gateway to the back row, arriving at the pace the walk goes on with */
+function approach(u) {
+  var s = T.walk[0], a = -9.5, t = clamp((u - s) / -s, 0, 1), v = -s * (V.port ? T.zPhone : T.z)[1][1] / 4.5;
+  return a * (1 - (3 * t * t - 2 * t * t * t)) + v * (t * t * t - t * t);
 }
 /* a word: glow, then its sides back to front, then the silver face */
 function word(w, x, y, z, width, a, yaw) {
@@ -461,7 +428,7 @@ function frame(u) {
     U.ly = lerp(V.port ? -.04 : .04, V.port ? 0 : .06, step(3, 6.2, u)); U.cam = [wobble[0] * .22 + Math.sin(U.beat * .39) * .05, y + Math.abs(Math.sin(Math.PI * U.beat * .5)) * .012, z];
     U.amb = lerp(.62, 1.3, bright); U.fogk = lerp(.03, .05, bright);
     sky('night', 1, lerp(.6, 1, bright), 1 + Math.max(0, z) * .0022);
-    ground(0, lerp(.25, .8, bright) + .14 * step(.2, -1, u)); if (u < .4) gate(u);
+    ground(0, lerp(.25, .8, bright) + .14 * step(.2, -1, u));
     rig(RIG, { stage: 1, tent: 1, stand: 1, bass: 1, dj: 1 }, 1, 1, 1);
     haze(RIG + 1.6, .8, .6, 5.5); haze(24, -.2, .2 * step(30, 20, z), 4); haze(12, 0, .16 * step(16, 8, z), 3.6);
     crowd(rows.slice(0, partyRange[0]), 0, 1, U.amb, 0);
@@ -529,8 +496,10 @@ function tick(now) {
   var dt = Math.min(.05, (now - lastT) / 1000 || 0), gap = now - lastT; lastT = now;
   var y = window.scrollY, moved = y !== lastScroll; lastScroll = y;
   if (!paused) { beatClock += dt; wobble[0] += (aim[0] - wobble[0]) * Math.min(1, dt * 5); wobble[1] += (aim[1] - wobble[1]) * Math.min(1, dt * 5); }
+  if (onScreen || !clip.paused) { var g = scrollU(); gate(g); if (!ready) captions(g); }
   if (onScreen && ready && (moved || dirty || !paused) && !(window.visualViewport && visualViewport.scale > 1.01)) {
-    var u = scrollU(); U.time = beatClock; U.beat = beatClock * 2.1; busy = false; frame(u); if (moved || dirty) captions(u); dirty = busy;
+    /* while the gate covers everything, the scene behind it rests */
+    var u = scrollU(); U.time = beatClock; U.beat = beatClock * 2.1; if (dirty || u > T.fade[0] - .1) frame(u); if (moved || dirty) captions(u); dirty = false;
     /* a slow phone gets a slightly softer picture, never a stuttering one */
     if (gap < 200) { slow = slow * .92 + gap * .08; if (++count > 50 && slow > 23 && quality > .55) { quality *= .82; count = 0; slow = 16; size(true); } }
   }
@@ -541,6 +510,8 @@ function size(keep) {
   var w = stage.clientWidth, h = stage.clientHeight, port = w / h < .82, turned = port !== V.port;
   V.w = w; V.h = h; V.port = port; V.head = headEl ? headEl.offsetHeight : 64; var deg = port ? 62 : w / h < 1.3 ? 56 : 50; V.fy = 1 / Math.tan(deg * Math.PI / 360); V.fx = V.fy * h / w; V.fy0 = V.fy; V.fx0 = V.fx;
   var dpr = Math.min(window.devicePixelRatio || 1, phone ? 1.75 : 1.8, 2600 / w) * quality; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  /* how far to go in before both men have left the screen: they stand 155 of the film's 1920 to each side of the middle */
+  pass = clamp(w * .5 / (155 / 1920 * film.offsetWidth) * 1.12, 3, 7);
   dirty = true; if (!keep && turned && ready) setType();
 }
 function begin() {
@@ -559,9 +530,9 @@ function begin() {
   var fonts = document.fonts && document.fonts.load ? Promise.all(WORDS.map(function (w) { return document.fonts.load((w.font === 'Syncopate' ? '700 ' : '') + '80px "' + w.font + '"', 'We'); })) : Promise.resolve();
   var C = ART.cut, G = ART.bg;
   /* first what the opening needs, then the stage, then the places */
-  Promise.all([fonts, picture('atlas', ART.atlas), picture('night', G.night)].concat(['wall', 'doorl', 'doorr', 'guard1', 'guard2'].concat([1, 2, 3, 4, 5].map(function (i) { return 'push1' + i; }), [1, 2, 3, 4, 5].map(function (i) { return 'push2' + i; })).map(function (k) { return picture(k, C[k]); }))).then(function (r) {
+  Promise.all([fonts, picture('atlas', ART.atlas), picture('night', G.night)]).then(function (r) {
     if (!gl) return; if (!r[1]) { broken = true; choose(); return; }
-    setType(); soft(); ready = true; dirty = true; root.classList.add('live');
+    setType(); ready = true; dirty = true; root.classList.add('live');
     return Promise.all(['top', 'face', 'tent', 'dj', 'stand', 'bass', 'haze'].map(function (k) { return picture(k, C[k]); }).concat(picture('floor', C.floor, { repeat: true })));
   }).then(function () { if (!gl) return; return Promise.all(['field', 'street', 'barn', 'park'].map(function (k) { return picture(k, G[k]); })); }).then(function () { if (gl) root.classList.add('loaded'); });
   return true;
@@ -571,7 +542,7 @@ function choose() {
   var still = reduceQ.matches || sideQ.matches || broken || !ART || !ART.people || !ART.people.length;
   if (!still && !begun) { root.classList.add('gl'); begun = begin(); if (!begun) { broken = true; still = true; } }
   mode = still ? 'still' : 'gl'; root.classList.toggle('gl', !still);
-  if (!still) { size(); wake(); } else if (raf) { cancelAnimationFrame(raf); raf = 0; }
+  if (!still) { size(); wake(); } else { clip.pause(); if (raf) { cancelAnimationFrame(raf); raf = 0; } }
   if (still) capEls.forEach(function (c) { if (c) { c.style.visibility = ''; c.style.opacity = ''; } }); else shown = -2;
 }
 [reduceQ, sideQ].forEach(function (q) { q.addEventListener ? q.addEventListener('change', choose) : q.addListener(choose); });
